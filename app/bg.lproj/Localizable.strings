@@ -1,0 +1,3 @@
+/* The interface strings are written in Bulgarian directly in the Swift sources.
+   This folder marks Bulgarian as the app's language, so the system-provided
+   menus and number formats match the rest of the interface. */

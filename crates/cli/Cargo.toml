@@ -1,0 +1,13 @@
+[package]
+name = "strela-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "strela-cli"
+path = "src/main.rs"
+
+[dependencies]
+strela-core = { path = "../core" }
+serde_json = "1"
+anyhow = "1"
