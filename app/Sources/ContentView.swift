@@ -247,6 +247,8 @@ struct TightLabelStyle: LabelStyle {
 
 struct TorrentListView: View {
     @Bindable var store: Store
+    @State private var keys = ListSelection()
+    @FocusState private var focused: Bool
 
     var body: some View {
         let torrents = store.visibleTorrents
@@ -280,28 +282,74 @@ struct TorrentListView: View {
                                            description: Text("Потърси торента с друга част от името му."))
                 }
             } else {
-                List(selection: $store.selection) {
-                    ForEach(pending) { item in
-                        PendingRow(item: item) { store.cancel(item) }
-                            .selectionDisabled()
+                // Rows are drawn here rather than by a List: a List paints the selection
+                // itself and turns the row's text white on it, which left the progress and
+                // the time remaining hard to read on exactly the torrent being looked at.
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(pending) { item in
+                                PendingRow(item: item) { store.cancel(item) }
+                                    .padding(.horizontal, 10)
+                            }
+                            ForEach(torrents) { torrent in
+                                TorrentRow(torrent: torrent, selected: store.selection.contains(torrent.id))
+                                    .id(torrent.id)
+                                    .onTapGesture { click(torrent, in: torrents) }
+                                    // VoiceOver and other assistive clients press the row instead of clicking it.
+                                    .accessibilityAction {
+                                        focused = true
+                                        update { $0.click(torrent.id, in: torrents.map(\.id), command: false, shift: false) }
+                                    }
+                                    .contextMenu {
+                                        rowMenu(store.selection.contains(torrent.id) ? store.selection : [torrent.id])
+                                    }
+                            }
+                        }
+                        .padding(8)
                     }
-                    ForEach(torrents) { torrent in
-                        TorrentRow(torrent: torrent)
-                            .tag(torrent.id)
+                    .contentShape(Rectangle())
+                    .onTapGesture { store.selection = [] }
+                    .focusable()
+                    .focusEffectDisabled()
+                    .focused($focused)
+                    // So the arrow keys and Select All work before the first click.
+                    .onAppear { focused = true }
+                    .onMoveCommand { direction in
+                        let step = direction == .up ? -1 : direction == .down ? 1 : 0
+                        guard step != 0 else { return }
+                        let extend = NSApp.currentEvent?.modifierFlags.contains(.shift) ?? false
+                        update { $0.move(step, in: torrents.map(\.id), extend: extend) }
+                        if let cursor = keys.cursor { proxy.scrollTo(cursor) }
+                    }
+                    .onExitCommand { store.selection = [] }
+                    .onDeleteCommand { store.requestRemoval(store.selection) }
+                    .onCommand(#selector(NSResponder.selectAll(_:))) {
+                        store.selection = Set(torrents.map(\.id))
                     }
                 }
-                .listStyle(.inset)
-                .contextMenu(forSelectionType: Int.self) { ids in
-                    rowMenu(ids)
-                } primaryAction: { ids in
-                    if let torrent = store.torrents.first(where: { ids.contains($0.id) }) {
-                        store.reveal(torrent)
-                    }
-                }
-                .onDeleteCommand { store.requestRemoval(store.selection) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func click(_ torrent: Torrent, in torrents: [Torrent]) {
+        focused = true
+        let event = NSApp.currentEvent
+        let flags = event?.modifierFlags ?? []
+        update {
+            $0.click(torrent.id, in: torrents.map(\.id),
+                     command: flags.contains(.command), shift: flags.contains(.shift))
+        }
+        if event?.clickCount == 2, flags.isDisjoint(with: [.command, .shift]) { store.reveal(torrent) }
+    }
+
+    /// The store owns the selection (menus and new torrents change it too), so the
+    /// click rules always start from what is selected right now.
+    private func update(_ change: (inout ListSelection) -> Void) {
+        keys.selected = store.selection
+        change(&keys)
+        store.selection = keys.selected
     }
 
     @ViewBuilder
@@ -327,94 +375,98 @@ struct TorrentListView: View {
 
 struct TorrentRow: View {
     let torrent: Torrent
-    @Environment(\.backgroundProminence) private var prominence
+    let selected: Bool
+    @State private var hovered = false
 
     var body: some View {
         let status = torrent.status
-        let selected = prominence == .increased
         HStack(spacing: 12) {
             Image(systemName: status.symbol)
                 .font(.title3.weight(.semibold))
                 .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(status.color))
+                .foregroundStyle(status.color)
                 .frame(width: 34, height: 34)
-                .background((selected ? Color.white : status.color).opacity(0.13),
-                            in: RoundedRectangle(cornerRadius: 9))
-                .accessibilityLabel(status.label)
+                .background(status.color.opacity(0.13), in: RoundedRectangle(cornerRadius: 9))
 
             VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(torrent.displayName)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(torrent.displayName)
-                    Spacer(minLength: 0)
-                    Text(Fmt.percent(torrent.fraction))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .fixedSize()
-                        .accessibilityHidden(true)
-                }
-                ProgressBar(fraction: torrent.fraction, tint: selected ? .white : status.color)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        transferSummary.fixedSize()
-                        Spacer(minLength: 0)
-                        rates
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        transferSummary
-                        rates
-                    }
-                }
+                Text(torrent.displayName)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(torrent.displayName)
+                ProgressBar(fraction: torrent.fraction, tint: status.color)
+                Text(subtitle)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(status == .error ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .lineLimit(1)
+                    .help(subtitle)
             }
+
+            // The two things looked for first: how far along it is and how long is left.
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(Fmt.percent(torrent.fraction))
+                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(status == .paused ? .secondary : .primary)
+                Text(remaining)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(status == .error ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            }
+            .lineLimit(1)
+            .fixedSize()
+            .frame(minWidth: 92, alignment: .trailing)
         }
         .padding(.vertical, 9)
+        .padding(.horizontal, 10)
+        .background(background, in: RoundedRectangle(cornerRadius: 10))
+        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .onHover { hovered = $0 }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(torrent.displayName)
+        .accessibilityValue([status.label, Fmt.percent(torrent.fraction), remaining, subtitle].joined(separator: ", "))
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
-    private var transferSummary: some View {
-        Text(subtitle)
-            .font(.caption)
-            .foregroundStyle(torrent.status == .error && prominence != .increased ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-            .lineLimit(2)
-            .help(subtitle)
+    /// The selection is a tint, not a solid fill, so the row keeps its own colours on it.
+    private var background: AnyShapeStyle {
+        if selected { return AnyShapeStyle(Color.accentColor.opacity(0.16)) }
+        return hovered ? AnyShapeStyle(.quaternary.opacity(0.5)) : AnyShapeStyle(.clear)
     }
 
-    private var rates: some View {
-        HStack(spacing: 10) {
-            Label(Fmt.speed(torrent.downBps), systemImage: "arrow.down")
-                .accessibilityLabel("Изтегляне")
-                .accessibilityValue(Fmt.speed(torrent.downBps))
-            Label(Fmt.speed(torrent.upBps), systemImage: "arrow.up")
-                .accessibilityLabel("Качване")
-                .accessibilityValue(Fmt.speed(torrent.upBps))
+    /// Under the percentage: the time left while downloading, otherwise the state in a word.
+    private var remaining: String {
+        switch torrent.status {
+        case .downloading:
+            if let eta = torrent.etaSecs { return "още \(Fmt.eta(eta))" }
+            return torrent.peersLive == 0 ? "чака пиъри" : "изчислява се…"
+        case .checking: return "проверка"
+        case .paused: return "на пауза"
+        case .seeding: return "споделя се"
+        case .completed: return "завършен"
+        case .error: return "грешка"
         }
-        .labelStyle(TightLabelStyle())
-        .font(.caption.monospacedDigit())
-        .foregroundStyle(.secondary)
-        .fixedSize()
     }
 
     private var subtitle: String {
         let done = Fmt.bytes(torrent.progressBytes)
         let total = Fmt.bytes(torrent.totalBytes)
+        let up = torrent.upBps > 0 ? "↑ \(Fmt.speed(torrent.upBps))" : nil
+        let uploaded = torrent.uploadedBytes > 0 ? "качени \(Fmt.bytes(torrent.uploadedBytes))" : nil
+        let parts: [String?]
         switch torrent.status {
         case .error:
             return torrent.error ?? "Неизвестна грешка"
         case .checking:
             return "Проверка на данните…"
         case .downloading:
-            var parts = ["\(done) от \(total)", Fmt.peers(torrent.peersLive)]
-            if let eta = torrent.etaSecs { parts.append("до края: \(Fmt.eta(eta))") }
-            return parts.joined(separator: " · ")
+            parts = ["\(done) от \(total)", "↓ \(Fmt.speed(torrent.downBps))", up, Fmt.peers(torrent.peersLive)]
         case .seeding:
-            return [total, "качени \(Fmt.bytes(torrent.uploadedBytes))", Fmt.peers(torrent.peersLive)].joined(separator: " · ")
+            parts = [total, up, uploaded, Fmt.peers(torrent.peersLive)]
         case .paused:
-            return ["На пауза", "\(done) от \(total)"].joined(separator: " · ")
+            parts = ["\(done) от \(total)"]
         case .completed:
-            return ["Завършен", total].joined(separator: " · ")
+            parts = [total, uploaded]
         }
+        return parts.compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -437,10 +489,8 @@ struct ProgressBar: View {
                 }
             }
         }
-        .frame(height: 4)
-        .accessibilityElement()
-        .accessibilityLabel("Напредък")
-        .accessibilityValue(Fmt.percent(value))
+        .frame(height: 5)
+        .accessibilityHidden(true)
     }
 }
 
