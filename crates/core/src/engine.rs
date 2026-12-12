@@ -153,6 +153,8 @@ pub struct Engine {
     api: Api,
     /// In-flight `add` calls that can still be cancelled, keyed by request id.
     pending_adds: Mutex<HashMap<String, oneshot::Sender<()>>>,
+    /// The next torrent id to hand out, see `reserve_id`.
+    next_id: Mutex<usize>,
 }
 
 fn nz(v: u32) -> Option<NonZeroU32> {
@@ -220,7 +222,22 @@ impl Engine {
             rt,
             api,
             pending_adds: Mutex::default(),
+            next_id: Mutex::default(),
         })
+    }
+
+    /// Picks the id for a torrent that is about to be added. Left to itself the session
+    /// derives it from what is already stored, so adds running in parallel all get the
+    /// same id and every one but the first is answered with the first one's torrent.
+    fn reserve_id(&self) -> usize {
+        let in_use = self
+            .api
+            .session()
+            .with_torrents(|torrents| torrents.map(|(id, _)| id + 1).max().unwrap_or(0));
+        let mut next = self.next_id.lock().unwrap();
+        let id = (*next).max(in_use);
+        *next = id + 1;
+        id
     }
 
     /// One JSON command in, one JSON envelope out: `{"ok":true,"data":…}` or
@@ -287,6 +304,7 @@ impl Engine {
                     output_folder,
                     only_files,
                     initial_peers: (!initial_peers.is_empty()).then_some(initial_peers),
+                    preferred_id: (!list_only).then(|| self.reserve_id()),
                     ..Default::default()
                 };
                 let add_fut = api.api_add_torrent(add, Some(opts));
