@@ -1,0 +1,24 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - name: Test the engine
+        run: cargo test -p strela-core
+      - name: Build Strela.app
+        run: ./build.sh
+      - name: Check the bundle
+        run: |
+          codesign --verify --strict build/Strela.app
+          lipo -archs build/Strela.app/Contents/MacOS/Strela
