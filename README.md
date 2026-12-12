@@ -13,6 +13,7 @@
   <a href="https://github.com/vlados/strela/releases"><img src="https://img.shields.io/github/v/release/vlados/strela?include_prereleases&label=download" alt="Download"></a>
   <img src="https://img.shields.io/badge/macOS-15%2B-blue" alt="macOS 15 or later">
   <img src="https://img.shields.io/badge/Apple%20Silicon-arm64-lightgrey" alt="Apple Silicon">
+  <a href="https://github.com/vlados/strela/actions/workflows/build.yml"><img src="https://github.com/vlados/strela/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
 </p>
 
