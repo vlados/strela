@@ -1,0 +1,20 @@
+name: crashes
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  group:
+    if: startsWith(github.event.issue.title, 'Crash in ')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Group with earlier reports of the same crash
+        run: node .github/scripts/group-crashes.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

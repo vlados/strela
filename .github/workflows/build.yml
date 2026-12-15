@@ -16,6 +16,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Test the engine
         run: cargo test -p strela-core
+      - name: Test the app and the issue scripts
+        run: |
+          app/Tests/run.sh
+          node --test .github/scripts/*.test.mjs
       - name: Build Strela.app
         run: ./build.sh
       - name: Check the bundle
