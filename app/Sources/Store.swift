@@ -90,6 +90,8 @@ final class Store {
 
     var showAddSheet = false
     var showDefaultAppPrompt = false
+    var crashReport: CrashReport?
+    var showCrashConsent = false
     var addSheetSource = ""
     var removal: RemovalRequest?
     var errorMessage: String?
@@ -136,6 +138,7 @@ final class Store {
         guard !started else { return }
         started = true
         Prefs.register()
+        offerCrashReport()
         let config = Prefs.engineConfig()
         let fallback = Prefs.engineConfig(port: 0)
         Task.detached(priority: .userInitiated) {
@@ -160,17 +163,64 @@ final class Store {
                     self.queuedURLs = []
                     if !queued.isEmpty { self.handle(urls: queued) }
                     self.offerDefaultAppIfNeeded()
+                    self.askAboutCrashReportsIfNeeded()
                 }
             }
         }
     }
 
+    /// After a crash, offers to report it. macOS needs a few seconds to write the report,
+    /// so one that is missing at launch is looked for again a little later.
+    private func offerCrashReport() {
+        guard !CrashSender.isAllowed else {
+            // Already on its way to Sentry, so it is not offered later either.
+            Prefs.defaults.set(Date().timeIntervalSince1970, forKey: Prefs.Key.lastCrashSeen)
+            return
+        }
+        guard Prefs.defaults.bool(forKey: Prefs.Key.offerCrashReports),
+              let bundleID = Bundle.main.bundleIdentifier,
+              let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String else { return }
+        // A crash from last month is no longer worth asking about.
+        let seen = max(
+            Date(timeIntervalSince1970: Prefs.defaults.double(forKey: Prefs.Key.lastCrashSeen)),
+            Date(timeIntervalSinceNow: -7 * 86400)
+        )
+        Task {
+            for delay in [0, 15] {
+                try? await Task.sleep(for: .seconds(delay))
+                let found = await Task.detached(priority: .utility) {
+                    CrashReport.latest(after: seen, bundleID: bundleID, version: version)
+                }.value
+                guard let found else { continue }
+                // Something else is being asked; the report is still there next time.
+                guard !showAddSheet, !showDefaultAppPrompt, !showCrashConsent,
+                      errorMessage == nil, removal == nil else { return }
+                Prefs.defaults.set(found.written.timeIntervalSince1970, forKey: Prefs.Key.lastCrashSeen)
+                crashReport = found.report
+                return
+            }
+        }
+    }
+
+    /// Opens the filled-in issue in the browser, where the user reads and submits it.
+    func reportCrash(_ report: CrashReport) {
+        if let url = report.issueURL { NSWorkspace.shared.open(url) }
+    }
+
     /// Asked once, and not on top of an add sheet that the launch itself opened.
     private func offerDefaultAppIfNeeded() {
-        guard !Prefs.offline, !showAddSheet,
+        guard !Prefs.offline, !showAddSheet, crashReport == nil,
               !Prefs.defaults.bool(forKey: Prefs.Key.askedDefaultApp) else { return }
         Prefs.defaults.set(true, forKey: Prefs.Key.askedDefaultApp)
         if !DefaultApp.isStrelaEverywhere { showDefaultAppPrompt = true }
+    }
+
+    /// Asked once. When another question is already open it waits for the next launch.
+    private func askAboutCrashReportsIfNeeded() {
+        guard CrashSender.isAvailable, !Prefs.offline,
+              !Prefs.defaults.bool(forKey: Prefs.Key.askedCrashReports),
+              !showAddSheet, !showDefaultAppPrompt, crashReport == nil, errorMessage == nil else { return }
+        showCrashConsent = true
     }
 
     func makeDefaultApp() {

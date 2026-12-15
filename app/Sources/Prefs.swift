@@ -14,6 +14,10 @@ enum Prefs {
         static let upLimitKB = "upLimitKB"
         static let showInspector = "showInspector"
         static let askedDefaultApp = "askedDefaultApp"
+        static let offerCrashReports = "offerCrashReports"
+        static let lastCrashSeen = "lastCrashSeen"
+        static let sendCrashReports = "sendCrashReports"
+        static let askedCrashReports = "askedCrashReports"
     }
 
     static let defaults = UserDefaults.standard
@@ -34,6 +38,7 @@ enum Prefs {
             Key.downLimitKB: 0,
             Key.upLimitKB: 0,
             Key.showInspector: false,
+            Key.offerCrashReports: true,
         ])
     }
 

@@ -115,6 +115,8 @@ struct SettingsView: View {
     @AppStorage(Prefs.Key.enableUTP) private var enableUTP = false
     @AppStorage(Prefs.Key.downLimitKB) private var downKB = 0
     @AppStorage(Prefs.Key.upLimitKB) private var upKB = 0
+    @AppStorage(Prefs.Key.offerCrashReports) private var offerCrashReports = true
+    @AppStorage(Prefs.Key.sendCrashReports) private var sendCrashReports = false
 
     @State private var torrentHandler: String?
     @State private var magnetHandler: String?
@@ -167,6 +169,23 @@ struct SettingsView: View {
                 Text("Мрежа")
             } footer: {
                 Text("Промените в папката и мрежата влизат в сила след рестартиране на Strela.")
+            }
+            Section {
+                if CrashSender.isAvailable {
+                    Toggle("Изпращай доклади за сривове", isOn: Binding(
+                        get: { sendCrashReports },
+                        set: { CrashSender.setAllowed($0) }
+                    ))
+                }
+                if !CrashSender.isAvailable || !sendCrashReports {
+                    Toggle("Предлагай доклад в GitHub след срив", isOn: $offerCrashReports)
+                }
+            } footer: {
+                if CrashSender.isAvailable && sendCrashReports {
+                    Text("След срив докладът отива при разработчика през Sentry, без торенти, файлове и папки.")
+                } else {
+                    Text("Нищо не се изпраща само: докладът се отваря в браузъра и го публикуваш ти.")
+                }
             }
         }
         .formStyle(.grouped)

@@ -10,5 +10,5 @@ edition = "2024"
 opt-level = 3
 lto = "thin"
 codegen-units = 4
-strip = true
+strip = "debuginfo"
 panic = "abort"

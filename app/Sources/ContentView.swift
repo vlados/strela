@@ -33,6 +33,18 @@ struct ContentView: View {
         } message: {
             Text("Така .torrent файловете и magnet връзките ще се отварят със Strela. Можеш да го промениш и по-късно от настройките.")
         }
+        .alert("Strela се затвори неочаквано", isPresented: crashBinding, presenting: store.crashReport) { report in
+            Button("Докладвай в GitHub…") { store.reportCrash(report) }
+            Button("Не сега", role: .cancel) {}
+        } message: { _ in
+            Text("Ще се отвори браузърът с готов доклад, който преглеждаш и изпращаш ти. В него има версии, модел на компютъра и мястото на срива в кода, без торенти, файлове и папки. Докладът е публичен.")
+        }
+        .alert("Да изпраща ли Strela доклади за сривове?", isPresented: $store.showCrashConsent) {
+            Button("Изпращай") { CrashSender.setAllowed(true) }
+            Button("Не, благодаря", role: .cancel) { CrashSender.setAllowed(false) }
+        } message: {
+            Text("След срив Strela ще праща доклад до разработчика през Sentry. В него има версии, модел на компютъра, мястото на срива в кода и случаен номер на инсталацията, без торенти, файлове и папки. Можеш да го промениш от настройките.")
+        }
         .confirmationDialog(
             removalTitle,
             isPresented: removalBinding,
@@ -60,6 +72,10 @@ struct ContentView: View {
 
     private var errorBinding: Binding<Bool> {
         Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })
+    }
+
+    private var crashBinding: Binding<Bool> {
+        Binding(get: { store.crashReport != nil }, set: { if !$0 { store.crashReport = nil } })
     }
 
     private var removalBinding: Binding<Bool> {

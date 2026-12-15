@@ -5,6 +5,10 @@ struct StrelaApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var store = Store.shared
 
+    init() {
+        CrashSender.startIfAllowed()
+    }
+
     var body: some Scene {
         Window("Strela", id: "main") {
             ContentView(store: store)
