@@ -55,7 +55,7 @@ browser and no background helper.
 
 ## Install
 
-1. Download `Strela-0.1.0-arm64.zip` from the
+1. Download `Strela-0.1.1-arm64.zip` from the
    [releases page](https://github.com/vlados/strela/releases).
 2. Unzip it and move `Strela.app` to `/Applications`.
 3. Open it. The build is not notarized by Apple, so macOS will refuse the first
@@ -83,7 +83,8 @@ cd strela
 open build/Strela.app
 ```
 
-The engine has its own tests: `cargo test -p strela-core`.
+The engine has its own tests, `cargo test -p strela-core`, and so do the parts of
+the app that work without a window, `app/Tests/run.sh`.
 
 `build.sh` compiles the Rust core into a static library, compiles the Swift
 sources against it with `swiftc`, assembles `Strela.app` by hand and signs it
@@ -92,9 +93,10 @@ ad hoc. There is no Xcode project to keep in sync.
 ## How it is put together
 
 ```
-app/            SwiftUI shell (about 1,800 lines of Swift)
+app/            SwiftUI shell (about 2,300 lines of Swift)
   Sources/        views, the observable store, settings
   Bridge/         C header for the three functions the core exports
+  Tests/          checks for the parts that need no window
 crates/core/    the engine (about 600 lines of Rust): JSON commands over librqbit, plus the C FFI
 crates/cli/     the same engine driven from stdin, for scripts and tests
 build.sh        builds everything into build/Strela.app
@@ -136,6 +138,27 @@ and, if you want, off the network:
 With `strela-cli` seeding on localhost and `STRELA_INITIAL_PEERS` pointing at it
 you get a complete swarm on one machine.
 
+### Crash reports
+
+A build you make yourself contains no reporting service. The released builds include
+[Sentry](https://sentry.io), and it stays off until you agree: Strela asks once, and
+the answer can be changed in Settings.
+
+If you agree, a crash is sent at the next launch. The report holds the versions, the
+Mac model, memory and language, the code that was running, and a random number for
+the installation. Torrents, trackers, files and the name of your home folder are left
+out, and so is everything that is not a crash: no usage statistics, no launches, no
+network activity. Your IP address and location are not stored with it.
+
+Without Sentry, Strela reads the report macOS keeps in
+`~/Library/Logs/DiagnosticReports` and offers to open a filled-in GitHub issue in
+your browser; you read it and you submit it. The title ends with a fingerprint of the
+crash, and a workflow uses it to collect repeats under the first report.
+
+To build with your own Sentry project, put `STRELA_SENTRY_DSN=…` in
+`~/.config/strela/sentry.env`. `build.sh` then downloads the SDK, and leaves
+`build/Strela.dSYM` to upload with `sentry debug-files upload`.
+
 ## Status
 
 What has been exercised so far:
@@ -148,6 +171,8 @@ What has been exercised so far:
 - opening several `.torrent` files at once (there is a regression test for the
   engine side of this)
 - becoming the default app for `.torrent` files and magnet links
+- eleven torrents with 30 peers each, started with the 256 open files that macOS
+  gives an app (0.1.0 crashed there)
 
 What has **not** been tested yet, so treat it as unknown:
 
@@ -160,6 +185,8 @@ What has **not** been tested yet, so treat it as unknown:
   engine command behind it is used by the tests)
 - right-click, double-click, Shift-click, Command-click and the arrow keys in the
   list in a real window (the selection rules themselves were checked separately)
+- a crash report all the way to a submitted issue, and the grouping workflow on
+  real issues
 - VoiceOver
 - Intel Macs (the build script should handle them, nobody has tried)
 

@@ -1,5 +1,8 @@
 # Third-party licenses
 
+The released builds also include the [Sentry SDK for Apple platforms](https://github.com/getsentry/sentry-cocoa)
+9.37.0, MIT license, Copyright (c) 2015 Sentry. A build from source does not.
+
 Strela links the Rust crates below (resolved for `aarch64-apple-darwin` from `Cargo.lock`).
 Each crate is distributed under the license shown; follow the link for its full text and copyright notices.
 
