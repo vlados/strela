@@ -1,0 +1,148 @@
+<Window x:Class="Strela.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:Strela"
+ Title="Strela" Width="1180" Height="760" MinWidth="860" MinHeight="560"
+ Icon="Assets/AppIcon.png" WindowStartupLocation="CenterScreen"
+ AllowDrop="True" Drop="Window_Drop" DragOver="Window_DragOver" Closing="Window_Closing">
+ <Window.Resources>
+  <DataTemplate DataType="{x:Type local:Torrent}">
+   <Grid Margin="8,10">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
+    <Border Width="32" Height="36" CornerRadius="8" Background="{StaticResource SelectionBrush}">
+     <TextBlock Text="↓" Foreground="{Binding Accent}" FontSize="23" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <StackPanel Grid.Column="1" Margin="8,0,14,0">
+     <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}"/>
+     <ProgressBar Value="{Binding Percent}" Maximum="100" Height="4" Margin="0,8,0,6" Foreground="{Binding Accent}"/>
+     <TextBlock Text="{Binding Subtitle}" FontSize="11" Opacity="0.7" TextTrimming="CharacterEllipsis" ToolTip="{Binding Subtitle}"/>
+    </StackPanel>
+    <StackPanel Grid.Column="2" HorizontalAlignment="Right">
+     <TextBlock Text="{Binding PercentText}" FontWeight="SemiBold" FontSize="19" HorizontalAlignment="Right"/>
+     <TextBlock Text="{Binding Remaining}" FontSize="12" Opacity="0.75" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+    </StackPanel>
+   </Grid>
+  </DataTemplate>
+ </Window.Resources>
+ <DockPanel>
+  <StatusBar DockPanel.Dock="Bottom" Padding="14,6">
+   <StatusBarItem><TextBlock x:Name="StatusText" Text="Стартиране…"/></StatusBarItem>
+   <Separator/>
+   <StatusBarItem><TextBlock x:Name="DownText" Text="↓ 0 B/s"/></StatusBarItem>
+   <StatusBarItem><TextBlock x:Name="UpText" Text="↑ 0 B/s"/></StatusBarItem>
+   <StatusBarItem><TextBlock x:Name="NetworkText"/></StatusBarItem>
+  </StatusBar>
+  <Grid>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+   <Border BorderBrush="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" BorderThickness="0,0,1,0" Padding="12,16">
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Top" Margin="4,0,0,24">
+      <Image Source="Assets/AppIcon.png" Width="60" Height="60" HorizontalAlignment="Left" Margin="-4,0,0,5"/>
+      <TextBlock Text="Strela" FontSize="25" FontWeight="SemiBold"/>
+      <TextBlock Text="Лек BitTorrent клиент" FontSize="11" Opacity="0.65" Margin="0,5,0,0"/>
+     </StackPanel>
+     <StackPanel DockPanel.Dock="Bottom">
+      <Button Content="⚙  Настройки" Click="Settings_Click" HorizontalContentAlignment="Left"/>
+      <TextBlock Text="Rust · native Windows" Opacity="0.5" FontSize="10" Margin="12,10,0,0"/>
+     </StackPanel>
+     <ListBox x:Name="Filters" SelectionChanged="Filter_Changed" BorderThickness="0" Background="Transparent" SelectedIndex="0">
+      <ListBoxItem Content="Всички" Tag="all" Padding="10,9"/>
+      <ListBoxItem Content="↓  Изтегляне" Tag="downloading" Padding="10,9"/>
+      <ListBoxItem Content="↑  Споделяне" Tag="seeding" Padding="10,9"/>
+      <ListBoxItem Content="✓  Завършени" Tag="finished" Padding="10,9"/>
+      <ListBoxItem Content="Ⅱ  На пауза" Tag="paused" Padding="10,9"/>
+      <ListBoxItem Content="!  Грешки" Tag="error" Padding="10,9"/>
+     </ListBox>
+    </DockPanel>
+   </Border>
+   <DockPanel Grid.Column="1">
+    <Grid DockPanel.Dock="Top" Margin="10">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="200"/></Grid.ColumnDefinitions>
+     <StackPanel Orientation="Horizontal" x:Name="ActionsPanel" IsEnabled="False">
+      <Button Content="＋ Добави" Click="Add_Click" ToolTip="Добави magnet връзка (Ctrl+N)"/>
+      <Button Content="Отвори…" Click="Open_Click" ToolTip="Отвори .torrent файл (Ctrl+O)"/>
+      <Button x:Name="PauseButton" Content="Пауза / Продължи" Click="Pause_Click"/>
+      <Button Content="Премахни" Click="Remove_Click"/>
+      <Button Content="⋯" ToolTip="Още действия" Click="More_Click">
+       <Button.ContextMenu><ContextMenu>
+        <MenuItem Header="Създай торент от файл…" Click="CreateFile_Click"/>
+        <MenuItem Header="Създай торент от папка…" Click="CreateFolder_Click"/>
+       </ContextMenu></Button.ContextMenu>
+      </Button>
+     </StackPanel>
+     <TextBox Grid.Column="2" x:Name="SearchBox" Margin="8,3,0,3" TextChanged="Search_Changed" ToolTip="Търсене по име" AutomationProperties.Name="Търсене на торенти"/>
+    </Grid>
+    <Border x:Name="NoticeBar" DockPanel.Dock="Top" Background="{StaticResource SelectionBrush}" CornerRadius="6" Margin="12,0,12,8" Padding="10" Visibility="Collapsed">
+     <TextBlock x:Name="NoticeText" TextWrapping="Wrap"/>
+    </Border>
+    <ItemsControl x:Name="PendingList" DockPanel.Dock="Top" Margin="12,0">
+     <ItemsControl.ItemTemplate><DataTemplate>
+      <DockPanel Margin="3,4">
+       <Button Content="Отказ" DockPanel.Dock="Right" Tag="{Binding Id}" Click="CancelAdd_Click"/>
+       <StackPanel><TextBlock Text="{Binding Title}" FontWeight="SemiBold"/><TextBlock Text="Търсене на метаданни…" Opacity="0.6" FontSize="11"/></StackPanel>
+      </DockPanel>
+     </DataTemplate></ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="300"/><ColumnDefinition Width="5"/><ColumnDefinition Width="300" MinWidth="240"/></Grid.ColumnDefinitions>
+     <Grid>
+      <ListBox x:Name="TorrentList" Margin="8,0,4,8" SelectionMode="Extended" SelectionChanged="Torrent_SelectionChanged" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" KeyDown="Torrent_KeyDown" MouseDoubleClick="Torrent_DoubleClick">
+       <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="2"/><Setter Property="Margin" Value="0,2"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+         <Border x:Name="Row" Background="Transparent" CornerRadius="8" BorderThickness="1" BorderBrush="Transparent"><ContentPresenter/></Border>
+         <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{StaticResource SelectionBrush}"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{StaticResource SelectionBrush}"/><Setter TargetName="Row" Property="BorderBrush" Value="{StaticResource TealBrush}"/></Trigger>
+         </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+       </Style></ListBox.ItemContainerStyle>
+       <ListBox.ContextMenu><ContextMenu>
+        <MenuItem Header="Пауза / Продължи" Click="Pause_Click"/>
+        <MenuItem Header="Покажи в Explorer" Click="Reveal_Click"/>
+        <MenuItem Header="Копирай magnet връзката" Click="CopyMagnet_Click"/>
+        <Separator/>
+        <MenuItem Header="Премахни…" Click="Remove_Click"/>
+       </ContextMenu></ListBox.ContextMenu>
+      </ListBox>
+      <TextBlock x:Name="EmptyText" Text="Няма торенти.\nПлъзни .torrent файл тук\nили добави magnet връзка." TextAlignment="Center" TextWrapping="Wrap" FontSize="16" Opacity="0.6" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20" IsHitTestVisible="False"/>
+     </Grid>
+     <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
+     <DockPanel Grid.Column="2" Margin="8,0,12,8">
+      <StackPanel DockPanel.Dock="Top" Margin="4,0,4,12">
+       <TextBlock x:Name="DetailTitle" Text="Детайли" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="60"/>
+       <TextBlock x:Name="DetailStatus" FontSize="12" Opacity="0.65" Margin="0,5,0,0"/>
+      </StackPanel>
+      <TabControl x:Name="InspectorTabs">
+       <TabItem Header="Общи">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="12">
+         <TextBlock x:Name="GeneralText" Text="Избери торент, за да видиш детайлите." TextWrapping="Wrap"/>
+         <Button Content="Покажи в Explorer" Click="Reveal_Click" Margin="0,16,0,3"/>
+         <Button Content="Копирай magnet" Click="CopyMagnet_Click" Margin="0,3,0,0"/>
+        </StackPanel></ScrollViewer>
+       </TabItem>
+       <TabItem Header="Файлове">
+        <ListBox x:Name="FilesList" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+         <ListBox.ItemTemplate><DataTemplate>
+          <CheckBox IsChecked="{Binding Included, Mode=OneWay}" Click="File_Click" Tag="{Binding}" Margin="0,4" MaxWidth="250">
+           <StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/><TextBlock FontSize="10" Opacity="0.65"><Run Text="{Binding SizeText}"/> · <Run Text="{Binding ProgressText}"/></TextBlock></StackPanel>
+          </CheckBox>
+         </DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+       </TabItem>
+       <TabItem Header="Пиъри">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsControl x:Name="PeersList">
+         <ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="10,6">
+          <TextBlock Text="{Binding Addr}" FontFamily="Consolas" FontSize="11"/>
+          <TextBlock Text="{Binding Client}" FontSize="11" Opacity="0.7" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding Transfer}" FontSize="10" Opacity="0.6"/>
+         </StackPanel></DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl></ScrollViewer>
+       </TabItem>
+      </TabControl>
+     </DockPanel>
+    </Grid>
+   </DockPanel>
+  </Grid>
+ </DockPanel>
+</Window>

@@ -1,6 +1,8 @@
 //! An app launched from Finder starts with 256 file descriptors, which a handful of
 //! torrents can use up. Starting the engine has to raise that.
 
+#![cfg(unix)]
+
 use rlimit::Resource;
 use strela_core::{Config, Engine};
 
