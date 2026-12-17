@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -61,6 +62,24 @@ internal static class SmokeTest
             if (new FileInfo(Path.Combine(root, "windows-ui.png")).Length < 1000) throw new Exception("Window render was empty.");
             settings.Save();
             if (Settings.Load().ListenPort != 0) throw new Exception("Settings did not round-trip.");
+            var otherSource = Path.Combine(root, "other-seed");
+            Directory.CreateDirectory(otherSource);
+            await File.WriteAllBytesAsync(Path.Combine(otherSource, "one.bin"), data[..16384]);
+            await File.WriteAllBytesAsync(Path.Combine(otherSource, "two.bin"), data[..32768]);
+            var other = await Engine.Call(new { cmd = "create", path = otherSource,
+                save_to = Path.Combine(root, "other.torrent") });
+            var otherId = other.GetProperty("id").GetInt32();
+            await window.Refresh();
+            var oldFiles = (ListBox)window.FindName("FilesList");
+            var staleCheck = new CheckBox { Tag = (TorrentFile)oldFiles.Items[0], IsChecked = true };
+            // Selection starts an asynchronous details load. A click from the old
+            // file view must never change which files the newly selected torrent downloads.
+            window.SelectForTest(otherId);
+            await window.SetFileIncluded(staleCheck);
+            var unchanged = await Engine.Call<Details>(new { cmd = "details", id = otherId });
+            if (unchanged.Files?.Count != 2 || unchanged.Files.Any(f => !f.Included))
+                throw new Exception("A stale file checkbox changed the newly selected torrent.");
+            await Engine.Call(new { cmd = "remove", id = otherId, delete_files = false });
             await Engine.Call(new { cmd = "remove", id, delete_files = false });
             if (!(await Engine.Call<Snapshot>(new { cmd = "snapshot" })).Torrents.All(t => t.Id != id)) throw new Exception("Remove failed.");
             if (!File.Exists(original)) throw new Exception("Remove without delete removed source file.");
@@ -144,7 +163,7 @@ internal static class SmokeTest
             }
             await File.WriteAllTextAsync(Path.Combine(root, "result.json"), JsonSerializer.Serialize(new
             {
-                ok = true, checks = new[] { "native-dll", "engine-start", "create-unicode-path", "list", "pause", "resume", "limits", "details", "file-selection", "remove-keeps-file", "settings", "wpf-light-dark-render", "loopback-transfer-sha256", "single-instance-magnet-forwarding" }
+                ok = true, checks = new[] { "native-dll", "engine-start", "create-unicode-path", "list", "pause", "resume", "limits", "details", "file-selection", "file-selection-switch-safety", "remove-keeps-file", "settings", "wpf-light-dark-render", "loopback-transfer-sha256", "single-instance-magnet-forwarding" }
             }));
             await Engine.Stop();
             return 0;

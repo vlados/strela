@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     private readonly HashSet<string> pendingSources = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim pollGate = new(1);
     private Details? details;
+    private int? detailsTorrentId;
     private bool ready, closing, stopped;
     private int polls;
     private string filter = "all";
@@ -117,11 +118,16 @@ public partial class MainWindow : Window
         DetailStatus.Text = selected == null ? "" : selected.Status + " · " + selected.PercentText;
         if (selected == null)
         {
-            details = null; FilesList.ItemsSource = null; PeersList.ItemsSource = null;
+            details = null; detailsTorrentId = null; FilesList.ItemsSource = null; PeersList.ItemsSource = null;
             GeneralText.Text = "Избери торент, за да видиш детайлите.";
             return;
         }
         var id = selected.Id;
+        if (detailsTorrentId != id)
+        {
+            details = null; detailsTorrentId = null;
+            FilesList.ItemsSource = null; PeersList.ItemsSource = null;
+        }
         GeneralText.Text = $"ИЗТЕГЛЕНИ\n{Fmt.Bytes(selected.ProgressBytes)} от {Fmt.Bytes(selected.TotalBytes)}\n\n" +
             $"КАЧЕНИ\n{Fmt.Bytes(selected.UploadedBytes)}\n\n" +
             $"СКОРОСТ\n↓ {Fmt.Speed(selected.DownBps)}   ↑ {Fmt.Speed(selected.UpBps)}\n\n" +
@@ -134,6 +140,7 @@ public partial class MainWindow : Window
             var peers = await Engine.Call<List<Peer>>(new { cmd = "peers", id });
             if (TorrentList.SelectedItem is not Torrent current || current.Id != id || closing) return;
             details = nextDetails;
+            detailsTorrentId = id;
             if (details.Files is { } files)
                 for (int i = 0; i < files.Count; i++)
                 {
@@ -241,7 +248,12 @@ public partial class MainWindow : Window
     }
     private async void File_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not CheckBox { Tag: TorrentFile file } check || details?.Files is not { } files || TorrentList.SelectedItem is not Torrent t) return;
+        if (sender is CheckBox check) await SetFileIncluded(check);
+    }
+    internal async Task SetFileIncluded(CheckBox check)
+    {
+        if (check.Tag is not TorrentFile file || details?.Files is not { } files ||
+            TorrentList.SelectedItem is not Torrent t || detailsTorrentId != t.Id || !files.Contains(file)) return;
         file.Included = check.IsChecked == true;
         var included = files.Where(f => f.Included).Select(f => f.Index).ToArray();
         if (included.Length == 0) { file.Included = true; check.IsChecked = true; return; }
