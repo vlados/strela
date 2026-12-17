@@ -1,7 +1,7 @@
 name: windows
 on:
   push:
-    branches: [main, windows-client]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -34,6 +34,6 @@ jobs:
           path: |
             build/windows/*-setup.exe
             build/windows/windows-ui*.png
-            ${{ runner.temp }}/strela-windows-test/*.log
-            ${{ runner.temp }}/strela-windows-test/data/result.json
+            ${{ runner.temp }}/strela-windows-test/**/*.log
+            ${{ runner.temp }}/strela-windows-test/**/result.json
           if-no-files-found: warn

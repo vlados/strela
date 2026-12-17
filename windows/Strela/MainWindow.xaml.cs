@@ -55,35 +55,37 @@ public partial class MainWindow : Window
             await Engine.Start(settings);
             ready = true;
             ActionsPanel.IsEnabled = true;
-            await Refresh();
-            foreach (var source in queued.ToArray()) AddSource(source, settings.DownloadDir, false);
-            queued.Clear();
-            _ = Poll();
         }
         catch (Exception ex)
         {
             StatusText.Text = "Ядрото не стартира";
             Notice(ex.Message);
+            return;
         }
+        await Guard(() => Refresh());
+        foreach (var source in queued.ToArray()) AddSource(source, settings.DownloadDir, false);
+        queued.Clear();
+        _ = Poll();
     }
 
     private async Task Poll()
     {
-        try
+        while (!lifetime.IsCancellationRequested)
         {
-            while (!lifetime.IsCancellationRequested)
+            try
             {
                 await Task.Delay(TimeSpan.FromSeconds(IsVisible && WindowState != WindowState.Minimized ? 1 : 4), lifetime.Token);
                 await Refresh();
             }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { return; }
+            catch (Exception ex) { if (!closing) Notice(ex.Message); }
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { if (!closing) Notice(ex.Message); }
     }
 
-    internal async Task Refresh()
+    internal async Task Refresh(bool waitForGate = false)
     {
-        if (!await pollGate.WaitAsync(0)) return;
+        if (waitForGate) await pollGate.WaitAsync();
+        else if (!await pollGate.WaitAsync(0)) return;
         try
         {
             var snapshot = await Engine.Call<Snapshot>(new { cmd = "snapshot" });
@@ -203,7 +205,7 @@ public partial class MainWindow : Window
                 var initial = (Environment.GetEnvironmentVariable("STRELA_INITIAL_PEERS") ?? "")
                     .Split(',', StringSplitOptions.RemoveEmptyEntries);
                 await Engine.Call(new { cmd = "add", source, output_folder = folder, paused,
-                    request_id = item.Id, initial_peers = initial });
+                    request_id = item.Id, initial_peers = initial }, waitForMetadata: true);
                 await Refresh();
             }
             catch (Exception ex) { if (ex.Message != "cancelled" && !closing) Notice(ex.Message); }
@@ -309,7 +311,6 @@ public partial class MainWindow : Window
     }
     private void Window_Drop(object sender, DragEventArgs e)
     {
-        if (!ready) return;
         if (e.Data.GetData(DataFormats.FileDrop) is string[] files) Receive(files);
         else if (e.Data.GetData(DataFormats.UnicodeText) is string text && text.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase)) Receive([text]);
         e.Handled = true;
@@ -326,6 +327,7 @@ public partial class MainWindow : Window
             ? "Не открих пиъри за този торент. Провери връзката с интернет и опитай отново." : message;
         NoticeBar.Visibility = Visibility.Visible;
     }
+    private void DismissNotice_Click(object sender, RoutedEventArgs e) => NoticeBar.Visibility = Visibility.Collapsed;
     private static void Shell(string path)
     {
         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
@@ -337,9 +339,13 @@ public partial class MainWindow : Window
         e.Cancel = true;
         if (closing) return;
         closing = true; IsEnabled = false; lifetime.Cancel();
+        foreach (var item in pending.ToArray())
+        {
+            try { await Engine.Call(new { cmd = "cancel_add", request_id = item.Id }); }
+            catch (Exception) { }
+        }
         try
         {
-            foreach (var item in pending.ToArray()) await Engine.Call(new { cmd = "cancel_add", request_id = item.Id });
             await pollGate.WaitAsync();
             await Engine.Stop();
         }

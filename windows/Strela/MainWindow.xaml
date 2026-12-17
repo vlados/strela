@@ -74,7 +74,10 @@
      <TextBox Grid.Column="2" x:Name="SearchBox" Margin="8,3,0,3" TextChanged="Search_Changed" ToolTip="Търсене по име" AutomationProperties.Name="Търсене на торенти"/>
     </Grid>
     <Border x:Name="NoticeBar" DockPanel.Dock="Top" Background="{StaticResource SelectionBrush}" CornerRadius="6" Margin="12,0,12,8" Padding="10" Visibility="Collapsed">
-     <TextBlock x:Name="NoticeText" TextWrapping="Wrap"/>
+     <DockPanel>
+      <Button DockPanel.Dock="Right" Content="×" Click="DismissNotice_Click" ToolTip="Затвори съобщението" AutomationProperties.Name="Затвори съобщението" Margin="8,0,0,0"/>
+      <TextBlock x:Name="NoticeText" TextWrapping="Wrap" VerticalAlignment="Center"/>
+     </DockPanel>
     </Border>
     <ItemsControl x:Name="PendingList" DockPanel.Dock="Top" Margin="12,0">
      <ItemsControl.ItemTemplate><DataTemplate>

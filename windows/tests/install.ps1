@@ -3,7 +3,7 @@ Set-StrictMode -Version Latest
 $Root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $Version = ([xml](Get-Content "$Root/windows/Strela/Strela.csproj")).Project.PropertyGroup.Version
 $ScratchBase = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
-$TestRoot = Join-Path $ScratchBase 'strela-windows-test'
+$TestRoot = Join-Path (Join-Path $ScratchBase 'strela-windows-test') ([Guid]::NewGuid().ToString('N'))
 function UserChoices {
     $Choices = [ordered]@{}
     foreach ($Key in @('Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.torrent\UserChoice',
@@ -26,6 +26,8 @@ if (-not (Test-Path "$InstallDir/Strela.exe") -or -not (Test-Path "$InstallDir/s
 if (-not (Test-Path "$InstallDir/coreclr.dll")) { throw '.NET runtime was not bundled.' }
 $Command = (Get-Item 'HKCU:\Software\Classes\Strela.Torrent\shell\open\command').GetValue('')
 if ($Command -ne "`"$InstallDir\Strela.exe`" `"%1`"") { throw "File association quoting is wrong: $Command" }
+$MagnetCommand = (Get-Item 'HKCU:\Software\Classes\Strela.Magnet\shell\open\command').GetValue('')
+if ($MagnetCommand -ne "`"$InstallDir\Strela.exe`" `"%1`"") { throw "Magnet association quoting is wrong: $MagnetCommand" }
 if ((Get-Item 'HKCU:\Software\Strela\Capabilities\URLAssociations').GetValue('magnet') -ne 'Strela.Magnet') { throw 'Magnet capability missing.' }
 if ((UserChoices) -ne $DefaultsBefore) { throw 'Installer changed the user default applications.' }
 $env:STRELA_TEST_CLI = Join-Path $Root 'target/x86_64-pc-windows-msvc/release/strela-cli.exe'
@@ -46,6 +48,11 @@ $Uninstall = Start-Process "$InstallDir/unins000.exe" -ArgumentList '/VERYSILENT
 if ($Uninstall.ExitCode -ne 0) { throw "Uninstaller exit $($Uninstall.ExitCode)" }
 if (Test-Path "$InstallDir/Strela.exe") { throw 'Uninstall left the executable behind.' }
 if (Test-Path 'HKCU:\Software\Classes\Strela.Torrent') { throw 'Uninstall left file registration behind.' }
+foreach ($Left in @('HKCU:\Software\Classes\Strela.Magnet', 'HKCU:\Software\Strela\Capabilities')) {
+    if (Test-Path $Left) { throw "Uninstall left $Left behind." }
+}
+if (Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -Name Strela -ErrorAction SilentlyContinue) { throw 'Uninstall left RegisteredApplications entry.' }
+if (Get-ItemProperty 'HKCU:\Software\Classes\.torrent\OpenWithProgids' -Name Strela.Torrent -ErrorAction SilentlyContinue) { throw 'Uninstall left OpenWithProgids entry.' }
 if ((UserChoices) -ne $DefaultsBefore) { throw 'Uninstaller changed the user default applications.' }
 if (-not (Test-Path "$env:STRELA_DATA_DIR/settings.json")) { throw 'Uninstall deleted user settings.' }
 Write-Output 'Installation, native UI/engine smoke test and uninstallation passed.'

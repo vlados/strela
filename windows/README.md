@@ -61,11 +61,13 @@ build or its SwiftUI sources is needed.
 
 The Windows workflow builds the Rust DLL and WPF application, makes the installer,
 installs it into a path containing spaces, and starts the installed executable.
-The app's `--smoke-test` entry point requires `STRELA_OFFLINE=1`; it exercises the
+The app's `--smoke-test` entry point requires `STRELA_OFFLINE=1` and explicit
+`STRELA_DATA_DIR` / `STRELA_DOWNLOAD_DIR` overrides; it exercises the
 C bridge, Unicode file paths, torrent creation, pause/resume, limits, file
 selection, removal, persistence of settings and rendering a WPF window. A local
 seeder provides a complete transfer, checked with SHA-256. A second process tests
-magnet argument forwarding to the first instance. The workflow then uninstalls
+repeated magnet and relative-path forwarding, including a large batch of Unicode
+paths, to the first instance. The workflow then uninstalls
 and verifies that registrations are removed and user settings are preserved.
 
 The resulting window image and installer are attached to the workflow run.

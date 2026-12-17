@@ -29,7 +29,8 @@ try {
         $PackageDir = Join-Path $Packages "$PackageName/$($Framework.version)"
         foreach ($Notice in @('LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT')) {
             $File = Join-Path $PackageDir $Notice
-            if (Test-Path $File) { Copy-Item $File (Join-Path $Notices "$PackageName-$Notice") }
+            if (-not (Test-Path $File)) { throw "Missing runtime notice: $File" }
+            Copy-Item $File (Join-Path $Notices "$PackageName-$Notice")
         }
     }
     if (-not $SkipInstaller) {

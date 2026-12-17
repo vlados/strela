@@ -132,11 +132,18 @@ public sealed class SettingsDialog : Window
             {
                 MessageBox.Show(this, "Въведи валидна папка, порт от 0 до 65535 и скорости от 0 до 4000000 kB/s.", "Strela"); return;
             }
+            var previous = (settings.DownloadDir, settings.DownLimitKb, settings.UpLimitKb, settings.ListenPort,
+                settings.EnableDht, settings.EnableUpnp, settings.EnableLsd, settings.EnableUtp);
             settings.DownloadDir = folder.Text.Trim(); settings.DownLimitKb = d; settings.UpLimitKb = u;
             settings.ListenPort = p; settings.EnableDht = dht.IsChecked == true;
             settings.EnableUpnp = upnp.IsChecked == true; settings.EnableLsd = lsd.IsChecked == true; settings.EnableUtp = utp.IsChecked == true;
             try { settings.Save(); DialogResult = true; }
-            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Strela"); }
+            catch (Exception ex)
+            {
+                (settings.DownloadDir, settings.DownLimitKb, settings.UpLimitKb, settings.ListenPort,
+                    settings.EnableDht, settings.EnableUpnp, settings.EnableLsd, settings.EnableUtp) = previous;
+                MessageBox.Show(this, ex.Message, "Strela");
+            }
         });
     }
 }

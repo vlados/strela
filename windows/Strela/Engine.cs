@@ -26,8 +26,13 @@ internal static class Engine
         started = true;
     }
 
-    public static Task<JsonElement> Call(object command) => Task.Run(() =>
-        Unwrap(strela_call(JsonSerializer.Serialize(command, Json))));
+    public static Task<JsonElement> Call(object command, bool waitForMetadata = false)
+    {
+        JsonElement Run() => Unwrap(strela_call(JsonSerializer.Serialize(command, Json)));
+        return waitForMetadata
+            ? Task.Factory.StartNew(Run, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
+            : Task.Run(Run);
+    }
 
     public static async Task<T> Call<T>(object command) =>
         (await Call(command)).Deserialize<T>(Json) ?? throw new InvalidOperationException("Празен отговор от ядрото.");

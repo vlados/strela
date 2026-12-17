@@ -9,7 +9,9 @@ public partial class App : Application
 
     public App()
     {
-        if (Environment.GetCommandLineArgs().Contains("--smoke-test"))
+        if (Environment.GetCommandLineArgs().Contains("--smoke-test") && Settings.Offline &&
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("STRELA_DATA_DIR")) &&
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("STRELA_DOWNLOAD_DIR")))
             AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             {
                 System.IO.Directory.CreateDirectory(Settings.DataDir);
@@ -30,7 +32,12 @@ public partial class App : Application
         if (!instance.IsFirst)
         {
             try { await instance.Forward(e.Args); }
-            catch (Exception ex) { MessageBox.Show("Не успях да предам файла на работещата Strela.\n" + ex.Message, "Strela"); }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Не успях да предам файла на работещата Strela.\n" + ex.Message, "Strela");
+                Shutdown(1);
+                return;
+            }
             Shutdown();
             return;
         }

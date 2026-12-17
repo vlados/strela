@@ -13,15 +13,23 @@ internal static class SmokeTest
 {
     public static async Task<int> Run()
     {
-        var root = Settings.DataDir;
+        var root = Environment.GetEnvironmentVariable("STRELA_DATA_DIR");
+        var downloadRoot = Environment.GetEnvironmentVariable("STRELA_DOWNLOAD_DIR");
+        if (!Settings.Offline || string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root) ||
+            string.IsNullOrWhiteSpace(downloadRoot) || !Path.IsPathFullyQualified(downloadRoot))
+        {
+            Console.Error.WriteLine("Smoke test requires offline mode and absolute test data/download directories.");
+            return 1;
+        }
         Directory.CreateDirectory(root);
         MainWindow? window = null;
         Process? seeder = null;
         try
         {
-            if (!Settings.Offline) throw new Exception("Smoke test requires STRELA_OFFLINE=1.");
             Application.Current.ThemeMode = ThemeMode.Light;
             var settings = Settings.Load();
+            var downloadedFile = Path.Combine(settings.DownloadDir, "Проба с интервали.bin");
+            if (File.Exists(downloadedFile)) throw new Exception("Use a fresh test download directory.");
             settings.ListenPort = 0;
             window = new MainWindow(settings);
             window.Show();
@@ -34,8 +42,9 @@ internal static class SmokeTest
             var torrent = Path.Combine(root, "test.torrent");
             var created = await Engine.Call(new { cmd = "create", path = original, save_to = torrent });
             var id = created.GetProperty("id").GetInt32();
+            var expectedHash = created.GetProperty("info_hash").GetString();
             await Task.Delay(750);
-            await window.Refresh();
+            await window.Refresh(waitForGate: true);
             if (window.TorrentCount != 1) throw new Exception("Created torrent missing from list.");
             window.SelectForTest(id);
             for (var attempt = 0; attempt < 100; attempt++)
@@ -52,7 +61,7 @@ internal static class SmokeTest
             var detail = await Engine.Call<Details>(new { cmd = "details", id });
             if (detail.Files?.Count != 1 || detail.Files[0].Length != data.Length) throw new Exception("File details mismatch.");
             await Engine.Call(new { cmd = "set_files", id, files = new[] { 0 } });
-            await window.Refresh();
+            await window.Refresh(waitForGate: true);
             window.UpdateLayout();
             var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(window);
@@ -69,7 +78,7 @@ internal static class SmokeTest
             var other = await Engine.Call(new { cmd = "create", path = otherSource,
                 save_to = Path.Combine(root, "other.torrent") });
             var otherId = other.GetProperty("id").GetInt32();
-            await window.Refresh();
+            await window.Refresh(waitForGate: true);
             var oldFiles = (ListBox)window.FindName("FilesList");
             var staleCheck = new CheckBox { Tag = (TorrentFile)oldFiles.Items[0], IsChecked = true };
             // Selection starts an asynchronous details load. A click from the old
@@ -114,15 +123,17 @@ internal static class SmokeTest
             window.Receive([torrent]);
             var deadline = DateTime.UtcNow.AddSeconds(35);
             Torrent? downloaded = null;
+            int? transferId = null;
             while (DateTime.UtcNow < deadline)
             {
                 var state = await Engine.Call<Snapshot>(new { cmd = "snapshot" });
-                downloaded = state.Torrents.FirstOrDefault(t => t.Finished);
+                var transfer = state.Torrents.SingleOrDefault(t => t.InfoHash == expectedHash);
+                transferId ??= transfer?.Id;
+                if (transfer?.Id == transferId && transfer?.Finished == true) downloaded = transfer;
                 if (downloaded != null) break;
                 await Task.Delay(150);
             }
             if (downloaded == null) throw new Exception("Loopback download did not finish.");
-            var downloadedFile = Path.Combine(settings.DownloadDir, Path.GetFileName(original));
             await using (var downloadedStream = new FileStream(downloadedFile, FileMode.Open, FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete))
             {
@@ -130,7 +141,7 @@ internal static class SmokeTest
                 if (!actualHash.SequenceEqual(SHA256.HashData(data)))
                     throw new Exception("Downloaded data does not match the source.");
             }
-            await window.Refresh();
+            await window.Refresh(waitForGate: true);
             window.SelectForTest(downloaded.Id);
             await Task.Delay(300);
             window.UpdateLayout();
@@ -150,20 +161,34 @@ internal static class SmokeTest
             using (var single = new SingleInstance())
             {
                 if (!single.IsFirst) throw new Exception("Unexpected other test instance.");
-                var received = new TaskCompletionSource<string[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-                single.Received += args => received.TrySetResult(args);
                 _ = single.Listen();
-                var secondaryInfo = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
-                secondaryInfo.ArgumentList.Add("magnet:?xt=urn:btih:0000000000000000000000000000000000000000");
-                using var secondary = Process.Start(secondaryInfo)!;
-                var forwarded = await received.Task.WaitAsync(TimeSpan.FromSeconds(15));
-                await secondary.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
-                if (forwarded.Length != 1 || !forwarded[0].StartsWith("magnet:?xt=")) throw new Exception("Activation arguments were lost.");
-                if (secondary.ExitCode != 0) throw new Exception("Secondary instance failed.");
+                const string magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Проба";
+                for (var attempt = 0; attempt < 8; attempt++)
+                {
+                    var received = new TaskCompletionSource<string[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    void Receive(string[] args) => received.TrySetResult(args);
+                    single.Received += Receive;
+                    try
+                    {
+                        var secondaryInfo = new ProcessStartInfo(Environment.ProcessPath!)
+                            { UseShellExecute = false, WorkingDirectory = root };
+                        var arguments = new List<string> { magnet, Path.GetFileName(torrent) };
+                        if (attempt == 0)
+                            arguments.AddRange(Enumerable.Range(0, 48).Select(i => new string('ф', 120) + i + ".torrent"));
+                        foreach (var argument in arguments) secondaryInfo.ArgumentList.Add(argument);
+                        var expected = arguments.Select(arg => arg == magnet ? arg : Path.GetFullPath(Path.Combine(root, arg))).ToArray();
+                        using var secondary = Process.Start(secondaryInfo)!;
+                        var forwarded = await received.Task.WaitAsync(TimeSpan.FromSeconds(15));
+                        await secondary.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                        if (!forwarded.SequenceEqual(expected, StringComparer.Ordinal)) throw new Exception("Activation arguments were changed or lost.");
+                        if (secondary.ExitCode != 0) throw new Exception("Secondary instance failed.");
+                    }
+                    finally { single.Received -= Receive; }
+                }
             }
             await File.WriteAllTextAsync(Path.Combine(root, "result.json"), JsonSerializer.Serialize(new
             {
-                ok = true, checks = new[] { "native-dll", "engine-start", "create-unicode-path", "list", "pause", "resume", "limits", "details", "file-selection", "file-selection-switch-safety", "remove-keeps-file", "settings", "wpf-light-dark-render", "loopback-transfer-sha256", "single-instance-magnet-forwarding" }
+                ok = true, checks = new[] { "native-dll", "engine-start", "create-unicode-path", "list", "pause", "resume", "limits", "details", "file-selection", "file-selection-switch-safety", "remove-keeps-file", "settings", "wpf-light-dark-render", "loopback-transfer-sha256", "single-instance-magnet-forwarding", "single-instance-relative-paths", "single-instance-unicode-batch" }
             }));
             await Engine.Stop();
             return 0;
