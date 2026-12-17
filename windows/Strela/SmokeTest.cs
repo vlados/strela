@@ -103,8 +103,13 @@ internal static class SmokeTest
             }
             if (downloaded == null) throw new Exception("Loopback download did not finish.");
             var downloadedFile = Path.Combine(settings.DownloadDir, Path.GetFileName(original));
-            if (!SHA256.HashData(await File.ReadAllBytesAsync(downloadedFile)).SequenceEqual(SHA256.HashData(data)))
-                throw new Exception("Downloaded data does not match the source.");
+            await using (var downloadedStream = new FileStream(downloadedFile, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete))
+            {
+                var actualHash = await SHA256.HashDataAsync(downloadedStream);
+                if (!actualHash.SequenceEqual(SHA256.HashData(data)))
+                    throw new Exception("Downloaded data does not match the source.");
+            }
             await window.Refresh();
             window.SelectForTest(downloaded.Id);
             await Task.Delay(300);
