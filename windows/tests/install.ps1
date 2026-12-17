@@ -5,7 +5,7 @@ $Version = ([xml](Get-Content "$Root/windows/Strela/Strela.csproj")).Project.Pro
 $ScratchBase = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
 $TestRoot = Join-Path $ScratchBase 'strela-windows-test'
 function UserChoices {
-    $Choices = @{}
+    $Choices = [ordered]@{}
     foreach ($Key in @('Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.torrent\UserChoice',
         'Software\Microsoft\Windows\Shell\Associations\UrlAssociations\magnet\UserChoice')) {
         $Item = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($Key)

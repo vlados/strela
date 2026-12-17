@@ -61,8 +61,8 @@
      <StackPanel Orientation="Horizontal" x:Name="ActionsPanel" IsEnabled="False">
       <Button Content="＋ Добави" Click="Add_Click" ToolTip="Добави magnet връзка (Ctrl+N)"/>
       <Button Content="Отвори…" Click="Open_Click" ToolTip="Отвори .torrent файл (Ctrl+O)"/>
-      <Button x:Name="PauseButton" Content="Пауза / Продължи" Click="Pause_Click"/>
-      <Button Content="Премахни" Click="Remove_Click"/>
+      <Button x:Name="PauseButton" Content="Пауза" IsEnabled="False" Click="Pause_Click"/>
+      <Button x:Name="RemoveButton" Content="Премахни" IsEnabled="False" Click="Remove_Click"/>
       <Button Content="⋯" ToolTip="Още действия" Click="More_Click">
        <Button.ContextMenu><ContextMenu>
         <MenuItem Header="Създай торент от файл…" Click="CreateFile_Click"/>

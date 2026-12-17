@@ -1,4 +1,4 @@
-//! C bridge used by the SwiftUI shell. Every function takes and returns
+//! C bridge used by the desktop shells. Every function takes and returns
 //! NUL-terminated UTF-8 JSON; returned strings must be released with `strela_free`.
 
 use std::{

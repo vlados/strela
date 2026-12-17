@@ -110,6 +110,9 @@ public partial class MainWindow : Window
     private async Task RefreshDetails()
     {
         var selected = TorrentList.SelectedItem as Torrent;
+        var selection = TorrentList.SelectedItems.Cast<Torrent>().ToList();
+        PauseButton.IsEnabled = RemoveButton.IsEnabled = selection.Count > 0;
+        PauseButton.Content = selection.Count > 0 && selection.All(t => t.State == "paused") ? "Продължи" : "Пауза";
         DetailTitle.Text = selected?.DisplayName ?? "Детайли";
         DetailStatus.Text = selected == null ? "" : selected.Status + " · " + selected.PercentText;
         if (selected == null)
