@@ -6,12 +6,13 @@
   <ResourceDictionary>
    <SolidColorBrush x:Key="TealBrush" Color="#00969B" />
    <SolidColorBrush x:Key="SelectionBrush" Color="#2400969B" />
-   <Style TargetType="Button">
+   <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
     <Setter Property="Padding" Value="14,7" />
     <Setter Property="Margin" Value="3" />
     <Setter Property="MinHeight" Value="34" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
    </Style>
-   <Style TargetType="TextBox">
+   <Style TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
     <Setter Property="Padding" Value="9,7" />
     <Setter Property="MinHeight" Value="34" />
    </Style>
