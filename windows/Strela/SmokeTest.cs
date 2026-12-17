@@ -19,6 +19,7 @@ internal static class SmokeTest
         try
         {
             if (!Settings.Offline) throw new Exception("Smoke test requires STRELA_OFFLINE=1.");
+            Application.Current.ThemeMode = ThemeMode.Light;
             var settings = Settings.Load();
             settings.ListenPort = 0;
             window = new MainWindow(settings);
@@ -118,6 +119,13 @@ internal static class SmokeTest
             transferBitmap.Render(window);
             var transferPng = new PngBitmapEncoder(); transferPng.Frames.Add(BitmapFrame.Create(transferBitmap));
             using (var output = File.Create(Path.Combine(root, "windows-ui.png"))) transferPng.Save(output);
+            Application.Current.ThemeMode = ThemeMode.Dark;
+            await Task.Delay(250);
+            window.UpdateLayout();
+            var darkBitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            darkBitmap.Render(window);
+            var darkPng = new PngBitmapEncoder(); darkPng.Frames.Add(BitmapFrame.Create(darkBitmap));
+            using (var output = File.Create(Path.Combine(root, "windows-ui-dark.png"))) darkPng.Save(output);
 
             // The installed handler must forward arguments to the already-running instance.
             using (var single = new SingleInstance())
@@ -136,7 +144,7 @@ internal static class SmokeTest
             }
             await File.WriteAllTextAsync(Path.Combine(root, "result.json"), JsonSerializer.Serialize(new
             {
-                ok = true, checks = new[] { "native-dll", "engine-start", "create-unicode-path", "list", "pause", "resume", "limits", "details", "file-selection", "remove-keeps-file", "settings", "wpf-render", "loopback-transfer-sha256", "single-instance-magnet-forwarding" }
+                ok = true, checks = new[] { "native-dll", "engine-start", "create-unicode-path", "list", "pause", "resume", "limits", "details", "file-selection", "remove-keeps-file", "settings", "wpf-light-dark-render", "loopback-transfer-sha256", "single-instance-magnet-forwarding" }
             }));
             await Engine.Stop();
             return 0;

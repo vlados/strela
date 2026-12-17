@@ -41,7 +41,7 @@ if (-not (Test-Path "$env:STRELA_DATA_DIR/result.json")) {
 }
 Get-Content "$env:STRELA_DATA_DIR/result.json"
 if ($App.ExitCode -ne 0) { throw "App smoke test exit $($App.ExitCode)" }
-Copy-Item "$env:STRELA_DATA_DIR/windows-ui.png" "$Root/build/windows/windows-ui.png"
+Copy-Item "$env:STRELA_DATA_DIR/windows-ui*.png" "$Root/build/windows/"
 $Uninstall = Start-Process "$InstallDir/unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
 if ($Uninstall.ExitCode -ne 0) { throw "Uninstaller exit $($Uninstall.ExitCode)" }
 if (Test-Path "$InstallDir/Strela.exe") { throw 'Uninstall left the executable behind.' }

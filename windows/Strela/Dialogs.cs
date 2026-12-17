@@ -11,6 +11,8 @@ internal static class DialogLayout
     public static StackPanel Body(Window window, string title, double width = 510)
     {
         window.Title = title; window.Width = width; window.SizeToContent = SizeToContent.Height;
+        window.SetResourceReference(Control.BackgroundProperty, "ApplicationBackgroundBrush");
+        window.SetResourceReference(Control.ForegroundProperty, "TextFillColorPrimaryBrush");
         window.ResizeMode = ResizeMode.NoResize; window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var body = new StackPanel { Margin = new Thickness(22) };
         body.Children.Add(new TextBlock { Text = title, FontSize = 21, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 16) });

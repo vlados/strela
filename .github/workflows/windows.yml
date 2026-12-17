@@ -33,7 +33,7 @@ jobs:
           name: Strela-windows-x64
           path: |
             build/windows/*-setup.exe
-            build/windows/windows-ui.png
+            build/windows/windows-ui*.png
             ${{ runner.temp }}/strela-windows-test/*.log
             ${{ runner.temp }}/strela-windows-test/data/result.json
           if-no-files-found: warn
