@@ -1,0 +1,39 @@
+name: windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-x64
+          cache-on-failure: true
+      - name: Test the Rust engine
+        run: cargo test --locked -p strela-core
+      - name: Build app and installer
+        shell: pwsh
+        run: ./windows/build.ps1
+      - name: Install, start and uninstall
+        shell: pwsh
+        run: ./windows/tests/install.ps1
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Strela-windows-x64
+          path: |
+            build/windows/*-setup.exe
+            build/windows/windows-ui*.png
+            ${{ runner.temp }}/strela-windows-test/**/*.log
+            ${{ runner.temp }}/strela-windows-test/**/result.json
+          if-no-files-found: warn

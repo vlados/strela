@@ -169,6 +169,7 @@ impl Engine {
         // Apps started from Finder get 256 file descriptors. A few busy torrents use them
         // all up on peers, and then whatever else in the process opens a file fails, up to
         // the system's own drawing code, which aborts.
+        #[cfg(unix)]
         if let Err(e) = librqbit::try_increase_nofile_limit() {
             eprintln!("cannot raise the open files limit: {e:#}");
         }
