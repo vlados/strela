@@ -18,6 +18,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: windows-x64
+          cache-on-failure: true
       - name: Test the Rust engine
         run: cargo test --locked -p strela-core
       - name: Build app and installer

@@ -29,9 +29,16 @@ if ($Command -ne "`"$InstallDir\Strela.exe`" `"%1`"") { throw "File association 
 if ((Get-Item 'HKCU:\Software\Strela\Capabilities\URLAssociations').GetValue('magnet') -ne 'Strela.Magnet') { throw 'Magnet capability missing.' }
 if ((UserChoices) -ne $DefaultsBefore) { throw 'Installer changed the user default applications.' }
 $env:STRELA_TEST_CLI = Join-Path $Root 'target/x86_64-pc-windows-msvc/release/strela-cli.exe'
-$App = Start-Process "$InstallDir/Strela.exe" -ArgumentList '--smoke-test' -PassThru
+$App = Start-Process "$InstallDir/Strela.exe" -ArgumentList '--smoke-test' -PassThru -RedirectStandardOutput "$TestRoot/stdout.log" -RedirectStandardError "$TestRoot/stderr.log"
 if (-not $App.WaitForExit(90000)) { $App.Kill(); throw 'Smoke test timed out.' }
 $App.Refresh()
+Write-Output "Installed executable exit code: $($App.ExitCode)"
+if (-not (Test-Path "$env:STRELA_DATA_DIR/result.json")) {
+    Get-Content "$TestRoot/stderr.log" -ErrorAction SilentlyContinue
+    Get-WinEvent -FilterHashtable @{ LogName='Application'; StartTime=(Get-Date).AddMinutes(-4) } -MaxEvents 20 -ErrorAction SilentlyContinue |
+        Where-Object { $_.Id -in 1000,1026,1001 } | Format-List Id,Message
+    throw 'The installed app exited before reporting a test result.'
+}
 Get-Content "$env:STRELA_DATA_DIR/result.json"
 if ($App.ExitCode -ne 0) { throw "App smoke test exit $($App.ExitCode)" }
 Copy-Item "$env:STRELA_DATA_DIR/windows-ui.png" "$Root/build/windows/windows-ui.png"

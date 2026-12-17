@@ -7,6 +7,17 @@ public partial class App : Application
     private SingleInstance? instance;
     private Task? listener;
 
+    public App()
+    {
+        if (Environment.GetCommandLineArgs().Contains("--smoke-test"))
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
+                System.IO.Directory.CreateDirectory(Settings.DataDir);
+                System.IO.File.WriteAllText(System.IO.Path.Combine(Settings.DataDir, "result.json"),
+                    System.Text.Json.JsonSerializer.Serialize(new { ok = false, error = e.ExceptionObject.ToString() }));
+            };
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
