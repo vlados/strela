@@ -20,6 +20,18 @@ try {
     if ($LASTEXITCODE) { throw 'Windows UI build failed.' }
     Copy-Item target/x86_64-pc-windows-msvc/release/strela_core.dll $Publish
     Copy-Item LICENSE,THIRD_PARTY_LICENSES.md $Publish
+    $Notices = Join-Path $Publish 'licenses'
+    New-Item -ItemType Directory -Force $Notices | Out-Null
+    $Packages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget/packages' }
+    $RuntimeInfo = Get-Content (Join-Path $Publish 'Strela.runtimeconfig.json') -Raw | ConvertFrom-Json
+    foreach ($Framework in $RuntimeInfo.runtimeOptions.includedFrameworks) {
+        $PackageName = "$($Framework.name.ToLowerInvariant()).runtime.win-x64"
+        $PackageDir = Join-Path $Packages "$PackageName/$($Framework.version)"
+        foreach ($Notice in @('LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT')) {
+            $File = Join-Path $PackageDir $Notice
+            if (Test-Path $File) { Copy-Item $File (Join-Path $Notices "$PackageName-$Notice") }
+        }
+    }
     if (-not $SkipInstaller) {
         $Iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
         if ($Iscc) { $Compiler = $Iscc.Source }

@@ -14,7 +14,8 @@ internal static class DialogLayout
         window.ResizeMode = ResizeMode.NoResize; window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var body = new StackPanel { Margin = new Thickness(22) };
         body.Children.Add(new TextBlock { Text = title, FontSize = 21, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 16) });
-        window.Content = body;
+        window.MaxHeight = Math.Max(360, SystemParameters.WorkArea.Height - 32);
+        window.Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         return body;
     }
     public static TextBox Field(Panel panel, string label, string value)

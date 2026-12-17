@@ -14,7 +14,7 @@
     </Border>
     <StackPanel Grid.Column="1" Margin="8,0,14,0">
      <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}"/>
-     <ProgressBar Value="{Binding Percent}" Maximum="100" Height="4" Margin="0,8,0,6" Foreground="{Binding Accent}"/>
+     <ProgressBar Value="{Binding Percent, Mode=OneWay}" Maximum="100" Height="4" Margin="0,8,0,6" Foreground="{Binding Accent}"/>
      <TextBlock Text="{Binding Subtitle}" FontSize="11" Opacity="0.7" TextTrimming="CharacterEllipsis" ToolTip="{Binding Subtitle}"/>
     </StackPanel>
     <StackPanel Grid.Column="2" HorizontalAlignment="Right">

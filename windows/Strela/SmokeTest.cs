@@ -72,7 +72,12 @@ internal static class SmokeTest
                 download_dir = Path.Combine(root, "seed-dl"), data_dir = Path.Combine(root, "seed-state"),
                 listen_port = 0, enable_dht = false, enable_upnp = false, enable_lsd = false, enable_trackers = false
             });
-            var info = new ProcessStartInfo(cli) { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+            var info = new ProcessStartInfo(cli)
+            {
+                RedirectStandardInput = true, RedirectStandardOutput = true,
+                StandardInputEncoding = new System.Text.UTF8Encoding(false), StandardOutputEncoding = System.Text.Encoding.UTF8,
+                UseShellExecute = false, CreateNoWindow = true
+            };
             info.ArgumentList.Add(seedConfig);
             seeder = Process.Start(info) ?? throw new Exception("Seeder did not start.");
             await seeder.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { cmd = "create", path = original, save_to = torrent }));
