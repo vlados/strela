@@ -334,6 +334,13 @@ public partial class MainWindow : Window
         Application.Current.Shutdown();
     }
 
+    internal void FinishTest()
+    {
+        lifetime.Cancel();
+        stopped = true;
+        Close();
+    }
+
     internal int TorrentCount => torrents.Count;
     internal void SelectForTest(int id)
     {

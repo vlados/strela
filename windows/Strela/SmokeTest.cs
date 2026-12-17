@@ -145,7 +145,7 @@ internal static class SmokeTest
                 catch { if (!seeder.HasExited) seeder.Kill(true); }
                 seeder.Dispose();
             }
-            if (window != null) window.Hide();
+            if (window != null) window.FinishTest();
         }
     }
 }
