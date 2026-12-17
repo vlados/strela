@@ -33,6 +33,11 @@ public partial class MainWindow : Window
         TorrentList.ItemsSource = torrents;
         CollectionViewSource.GetDefaultView(torrents).Filter = Matches;
         PendingList.ItemsSource = pending;
+        TorrentList.PreviewMouseRightButtonDown += (_, e) =>
+        {
+            var item = ItemsControl.ContainerFromElement(TorrentList, e.OriginalSource as DependencyObject) as ListBoxItem;
+            if (item != null && !item.IsSelected) { TorrentList.SelectedItem = item.DataContext; item.Focus(); }
+        };
         PreviewKeyDown += (_, e) =>
         {
             if (Keyboard.Modifiers != ModifierKeys.Control) return;
@@ -247,7 +252,11 @@ public partial class MainWindow : Window
     {
         if (TorrentList.SelectedItems.Count > 0) Clipboard.SetText(string.Join(Environment.NewLine, TorrentList.SelectedItems.Cast<Torrent>().Select(t => t.Magnet)));
     }
-    private void Torrent_DoubleClick(object sender, MouseButtonEventArgs e) => Reveal_Click(sender, e);
+    private void Torrent_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement(TorrentList, e.OriginalSource as DependencyObject) is ListBoxItem)
+            Reveal_Click(sender, e);
+    }
     private void Torrent_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Delete) { Remove_Click(sender, e); e.Handled = true; }

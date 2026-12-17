@@ -105,7 +105,7 @@
         <MenuItem Header="Премахни…" Click="Remove_Click"/>
        </ContextMenu></ListBox.ContextMenu>
       </ListBox>
-      <TextBlock x:Name="EmptyText" Text="Няма торенти.\nПлъзни .torrent файл тук\nили добави magnet връзка." TextAlignment="Center" TextWrapping="Wrap" FontSize="16" Opacity="0.6" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20" IsHitTestVisible="False"/>
+      <TextBlock x:Name="EmptyText" Text="Няма торенти.&#10;Плъзни .torrent файл тук&#10;или добави magnet връзка." TextAlignment="Center" TextWrapping="Wrap" FontSize="16" Opacity="0.6" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20" IsHitTestVisible="False"/>
      </Grid>
      <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="Transparent"/>
      <DockPanel Grid.Column="2" Margin="8,0,12,8">

@@ -117,7 +117,9 @@ public sealed class SettingsDialog : Window
         body.Children.Add(new TextBlock { Text = "Промените в мрежовите услуги се прилагат след рестарт.", FontSize = 11, Opacity = 0.65, Margin = new Thickness(0, 10, 0, 8) });
         DialogLayout.Button(body, "Избери Strela по подразбиране в Windows…", () =>
         {
-            try { Process.Start(new ProcessStartInfo("ms-settings:defaultapps?registeredAppUser=Strela") { UseShellExecute = true }); }
+            var page = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)
+                ? "ms-settings:defaultapps?registeredAppUser=Strela" : "ms-settings:defaultapps";
+            try { Process.Start(new ProcessStartInfo(page) { UseShellExecute = true }); }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "Strela"); }
         });
         DialogLayout.Footer(body, this, "Запази", () =>
