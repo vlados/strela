@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -14,6 +15,7 @@ internal static class SmokeTest
         var root = Settings.DataDir;
         Directory.CreateDirectory(root);
         MainWindow? window = null;
+        Process? seeder = null;
         try
         {
             if (!Settings.Offline) throw new Exception("Smoke test requires STRELA_OFFLINE=1.");
@@ -34,6 +36,12 @@ internal static class SmokeTest
             await window.Refresh();
             if (window.TorrentCount != 1) throw new Exception("Created torrent missing from list.");
             window.SelectForTest(id);
+            for (var attempt = 0; attempt < 100; attempt++)
+            {
+                var checkedState = await Engine.Call<Snapshot>(new { cmd = "snapshot" });
+                if (checkedState.Torrents[0].State == "live") break;
+                await Task.Delay(100);
+            }
             await Engine.Call(new { cmd = "pause", id });
             var paused = await Engine.Call<Snapshot>(new { cmd = "snapshot" });
             if (paused.Torrents[0].State != "paused") throw new Exception("Pause did not persist.");
@@ -55,9 +63,70 @@ internal static class SmokeTest
             await Engine.Call(new { cmd = "remove", id, delete_files = false });
             if (!(await Engine.Call<Snapshot>(new { cmd = "snapshot" })).Torrents.All(t => t.Id != id)) throw new Exception("Remove failed.");
             if (!File.Exists(original)) throw new Exception("Remove without delete removed source file.");
+            // Exercise the same entry point as a torrent opened from Explorer, with a
+            // second process seeding on localhost and all discovery services off.
+            var cli = Environment.GetEnvironmentVariable("STRELA_TEST_CLI")
+                ?? throw new Exception("STRELA_TEST_CLI is required for the transfer check.");
+            var seedConfig = JsonSerializer.Serialize(new
+            {
+                download_dir = Path.Combine(root, "seed-dl"), data_dir = Path.Combine(root, "seed-state"),
+                listen_port = 0, enable_dht = false, enable_upnp = false, enable_lsd = false, enable_trackers = false
+            });
+            var info = new ProcessStartInfo(cli) { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+            info.ArgumentList.Add(seedConfig);
+            seeder = Process.Start(info) ?? throw new Exception("Seeder did not start.");
+            await seeder.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { cmd = "create", path = original, save_to = torrent }));
+            await seeder.StandardInput.FlushAsync();
+            var reply = await seeder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15));
+            using var seedReply = JsonDocument.Parse(reply!);
+            if (!seedReply.RootElement.GetProperty("ok").GetBoolean()) throw new Exception("Seeder create failed: " + reply);
+            await seeder.StandardInput.WriteLineAsync("{\"cmd\":\"snapshot\"}");
+            await seeder.StandardInput.FlushAsync();
+            var snapshotLine = await seeder.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            using var seedSnapshot = JsonDocument.Parse(snapshotLine!);
+            var seedPort = seedSnapshot.RootElement.GetProperty("data").GetProperty("session").GetProperty("listen_port").GetInt32();
+            Environment.SetEnvironmentVariable("STRELA_INITIAL_PEERS", "127.0.0.1:" + seedPort);
+            window.Receive([torrent]);
+            var deadline = DateTime.UtcNow.AddSeconds(35);
+            Torrent? downloaded = null;
+            while (DateTime.UtcNow < deadline)
+            {
+                var state = await Engine.Call<Snapshot>(new { cmd = "snapshot" });
+                downloaded = state.Torrents.FirstOrDefault(t => t.Finished);
+                if (downloaded != null) break;
+                await Task.Delay(150);
+            }
+            if (downloaded == null) throw new Exception("Loopback download did not finish.");
+            var downloadedFile = Path.Combine(settings.DownloadDir, Path.GetFileName(original));
+            if (!SHA256.HashData(await File.ReadAllBytesAsync(downloadedFile)).SequenceEqual(SHA256.HashData(data)))
+                throw new Exception("Downloaded data does not match the source.");
+            await window.Refresh();
+            window.SelectForTest(downloaded.Id);
+            await Task.Delay(300);
+            window.UpdateLayout();
+            var transferBitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            transferBitmap.Render(window);
+            var transferPng = new PngBitmapEncoder(); transferPng.Frames.Add(BitmapFrame.Create(transferBitmap));
+            using (var output = File.Create(Path.Combine(root, "windows-ui.png"))) transferPng.Save(output);
+
+            // The installed handler must forward arguments to the already-running instance.
+            using (var single = new SingleInstance())
+            {
+                if (!single.IsFirst) throw new Exception("Unexpected other test instance.");
+                var received = new TaskCompletionSource<string[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+                single.Received += args => received.TrySetResult(args);
+                _ = single.Listen();
+                var secondaryInfo = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+                secondaryInfo.ArgumentList.Add("magnet:?xt=urn:btih:0000000000000000000000000000000000000000");
+                using var secondary = Process.Start(secondaryInfo)!;
+                var forwarded = await received.Task.WaitAsync(TimeSpan.FromSeconds(15));
+                await secondary.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                if (forwarded.Length != 1 || !forwarded[0].StartsWith("magnet:?xt=")) throw new Exception("Activation arguments were lost.");
+                if (secondary.ExitCode != 0) throw new Exception("Secondary instance failed.");
+            }
             await File.WriteAllTextAsync(Path.Combine(root, "result.json"), JsonSerializer.Serialize(new
             {
-                ok = true, checks = new[] { "native-dll", "engine-start", "create-unicode-path", "list", "pause", "resume", "limits", "details", "file-selection", "remove-keeps-file", "settings", "wpf-render" }
+                ok = true, checks = new[] { "native-dll", "engine-start", "create-unicode-path", "list", "pause", "resume", "limits", "details", "file-selection", "remove-keeps-file", "settings", "wpf-render", "loopback-transfer-sha256", "single-instance-magnet-forwarding" }
             }));
             await Engine.Stop();
             return 0;
@@ -68,6 +137,15 @@ internal static class SmokeTest
             try { await Engine.Stop(); } catch { }
             return 1;
         }
-        finally { if (window != null) window.Hide(); }
+        finally
+        {
+            if (seeder != null)
+            {
+                try { seeder.StandardInput.Close(); await seeder.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
+                catch { if (!seeder.HasExited) seeder.Kill(true); }
+                seeder.Dispose();
+            }
+            if (window != null) window.Hide();
+        }
     }
 }

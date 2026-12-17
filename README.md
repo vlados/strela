@@ -5,8 +5,8 @@
 <h1 align="center">Strela</h1>
 
 <p align="center">
-  A small, native BitTorrent client for macOS.<br>
-  SwiftUI on the outside, a Rust engine on the inside.
+  A native BitTorrent client for macOS and Windows.<br>
+  Native desktop interfaces, one Rust engine.
 </p>
 
 <p align="center">
@@ -28,7 +28,8 @@ Strela (стрела) is Bulgarian for *arrow*. It is a torrent client that look
 behaves like a Mac app because it is one: the window, the sidebar, the toolbar,
 the menus and the settings are plain SwiftUI, and the BitTorrent work is done by
 a Rust library linked straight into the app. There is no web view, no bundled
-browser and no background helper.
+browser and no background helper. The Windows version uses WPF with the Fluent
+theme and loads the same Rust engine through its three-function C interface.
 
 > **Early preview.** Strela downloads real torrents today, but it is version 0.1
 > and parts of it have not been tested yet. See [Status](#status) before you rely
@@ -55,6 +56,18 @@ browser and no background helper.
 
 ## Install
 
+### Windows
+
+Download **Strela-0.2.0-windows-x64-setup.exe** from the
+[releases page](https://github.com/vlados/strela/releases) and run it. The installer
+includes the runtime, Start menu integration and uninstallation. It supports
+Windows 10 22H2 / Windows 11 (x64). This is an unsigned preview.
+
+See the [Windows guide](windows/README.md) for installation, file associations,
+build instructions and the test coverage.
+
+### macOS
+
 1. Download `Strela-0.1.1-arm64.zip` from the
    [releases page](https://github.com/vlados/strela/releases).
 2. Unzip it and move `Strela.app` to `/Applications`.
@@ -68,9 +81,12 @@ If you prefer the terminal, this removes the quarantine flag instead of step 3:
 xattr -dr com.apple.quarantine /Applications/Strela.app
 ```
 
-Requirements: a Mac with Apple Silicon and macOS 15 or later.
+macOS requirements: a Mac with Apple Silicon and macOS 15 or later.
 
 ## Build from source
+
+For Windows, see [windows/build.ps1](windows/build.ps1). The instructions below
+are for macOS.
 
 You need the Xcode command line tools and a Rust toolchain. The crates use the
 2024 edition, so Rust older than 1.85 will not do; the release was built with
@@ -99,6 +115,7 @@ app/            SwiftUI shell (about 2,300 lines of Swift)
   Tests/          checks for the parts that need no window
 crates/core/    the engine (about 600 lines of Rust): JSON commands over librqbit, plus the C FFI
 crates/cli/     the same engine driven from stdin, for scripts and tests
+windows/        WPF shell, self-contained Windows build and Inno Setup installer
 build.sh        builds everything into build/Strela.app
 ```
 
@@ -138,7 +155,9 @@ and, if you want, off the network:
 With `strela-cli` seeding on localhost and `STRELA_INITIAL_PEERS` pointing at it
 you get a complete swarm on one machine.
 
-### Crash reports
+### Crash reports (macOS)
+
+The Windows preview has no crash reporting service.
 
 A build you make yourself contains no reporting service. The released builds include
 [Sentry](https://sentry.io), and it stays off until you agree: Strela asks once, and

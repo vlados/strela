@@ -2,8 +2,18 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $Root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $Version = ([xml](Get-Content "$Root/windows/Strela/Strela.csproj")).Project.PropertyGroup.Version
-$TestRoot = Join-Path $env:RUNNER_TEMP "strela-windows-test"
-if (-not $env:RUNNER_TEMP) { $TestRoot = Join-Path ([IO.Path]::GetTempPath()) 'strela-windows-test' }
+$ScratchBase = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
+$TestRoot = Join-Path $ScratchBase 'strela-windows-test'
+function UserChoices {
+    $Choices = @{}
+    foreach ($Key in @('Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.torrent\UserChoice',
+        'Software\Microsoft\Windows\Shell\Associations\UrlAssociations\magnet\UserChoice')) {
+        $Item = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($Key)
+        $Choices[$Key] = if ($Item) { $Item.GetValue('ProgId'); $Item.Dispose() } else { '' }
+    }
+    return ($Choices | ConvertTo-Json -Compress)
+}
+$DefaultsBefore = UserChoices
 $InstallDir = Join-Path $TestRoot 'installed app'
 $env:STRELA_OFFLINE = '1'
 $env:STRELA_DATA_DIR = Join-Path $TestRoot 'data'
@@ -17,8 +27,11 @@ if (-not (Test-Path "$InstallDir/coreclr.dll")) { throw '.NET runtime was not bu
 $Command = (Get-Item 'HKCU:\Software\Classes\Strela.Torrent\shell\open\command').GetValue('')
 if ($Command -ne "`"$InstallDir\Strela.exe`" `"%1`"") { throw "File association quoting is wrong: $Command" }
 if ((Get-Item 'HKCU:\Software\Strela\Capabilities\URLAssociations').GetValue('magnet') -ne 'Strela.Magnet') { throw 'Magnet capability missing.' }
+if ((UserChoices) -ne $DefaultsBefore) { throw 'Installer changed the user default applications.' }
+$env:STRELA_TEST_CLI = Join-Path $Root 'target/x86_64-pc-windows-msvc/release/strela-cli.exe'
 $App = Start-Process "$InstallDir/Strela.exe" -ArgumentList '--smoke-test' -PassThru
 if (-not $App.WaitForExit(90000)) { $App.Kill(); throw 'Smoke test timed out.' }
+$App.Refresh()
 Get-Content "$env:STRELA_DATA_DIR/result.json"
 if ($App.ExitCode -ne 0) { throw "App smoke test exit $($App.ExitCode)" }
 Copy-Item "$env:STRELA_DATA_DIR/windows-ui.png" "$Root/build/windows/windows-ui.png"
@@ -26,5 +39,6 @@ $Uninstall = Start-Process "$InstallDir/unins000.exe" -ArgumentList '/VERYSILENT
 if ($Uninstall.ExitCode -ne 0) { throw "Uninstaller exit $($Uninstall.ExitCode)" }
 if (Test-Path "$InstallDir/Strela.exe") { throw 'Uninstall left the executable behind.' }
 if (Test-Path 'HKCU:\Software\Classes\Strela.Torrent') { throw 'Uninstall left file registration behind.' }
+if ((UserChoices) -ne $DefaultsBefore) { throw 'Uninstaller changed the user default applications.' }
 if (-not (Test-Path "$env:STRELA_DATA_DIR/settings.json")) { throw 'Uninstall deleted user settings.' }
 Write-Output 'Installation, native UI/engine smoke test and uninstallation passed.'
