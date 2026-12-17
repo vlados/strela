@@ -27,7 +27,12 @@ try {
     foreach ($Framework in $RuntimeInfo.runtimeOptions.includedFrameworks) {
         $PackageName = "$($Framework.name.ToLowerInvariant()).runtime.win-x64"
         $PackageDir = Join-Path $Packages "$PackageName/$($Framework.version)"
-        foreach ($Notice in @('LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT')) {
+        $RequiredNotices = if ($Framework.name -eq 'Microsoft.WindowsDesktop.App') {
+            @('LICENSE')
+        } else {
+            @('LICENSE.TXT', 'THIRD-PARTY-NOTICES.TXT')
+        }
+        foreach ($Notice in $RequiredNotices) {
             $File = Join-Path $PackageDir $Notice
             if (-not (Test-Path $File)) { throw "Missing runtime notice: $File" }
             Copy-Item $File (Join-Path $Notices "$PackageName-$Notice")
